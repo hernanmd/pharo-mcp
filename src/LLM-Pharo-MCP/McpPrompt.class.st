@@ -57,9 +57,9 @@ McpPrompt >> asDictionary [
 	dict at: 'name' put: name.
 	description ifNotNil: [ dict at: 'description' put: description ].
 	arguments isNotEmpty ifTrue: [
-		dict
-			at: 'arguments'
-			put: (arguments collect: [ :each | each asDictionary ]) ].
+			dict
+				at: 'arguments'
+				put: (arguments collect: [ :each | each asDictionary ]) asArray ].
 	^ dict
 ]
 
