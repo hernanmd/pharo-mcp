@@ -68,3 +68,31 @@ McpToolResultTest >> testSuccessWithMultipleContent [
 	self deny: result isError.
 	self assert: result content size equals: 2
 ]
+
+{ #category : 'tests' }
+McpToolResultTest >> testTruncatedToBoundsTextAndKeepsErrorFlag [
+	| big result truncated text |
+	big := String new: 5000 withAll: $x.
+	result := McpToolResult errorText: big.
+	truncated := result truncatedTo: 1000.
+	self assert: truncated isError.
+	text := truncated content first text.
+	self assert: (text size > 1000) description: 'marker adds bytes'.
+	self assert: (text beginsWith: (String new: 1000 withAll: $x)).
+	self assert: (text includesSubstring: 'truncated from 5000 bytes')
+]
+
+{ #category : 'tests' }
+McpToolResultTest >> testTruncatedToLeavesSmallTextUnchanged [
+	| result truncated |
+	result := McpToolResult successText: 'small'.
+	truncated := result truncatedTo: 1000.
+	self assert: (truncated content first text) equals: 'small'
+]
+
+{ #category : 'tests' }
+McpToolResultTest >> testTruncatedToNilIsNoop [
+	| result |
+	result := McpToolResult successText: 'hello'.
+	self assert: (result truncatedTo: nil) == result
+]

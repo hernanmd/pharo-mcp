@@ -11,10 +11,23 @@ Class {
 		'inputSchema',
 		'handler'
 	],
+	#classVars : [
+		'InputValidationEnabled'
+	],
 	#category : 'LLM-Pharo-MCP-Tools',
 	#package : 'LLM-Pharo-MCP',
 	#tag : 'Tools'
 }
+
+{ #category : 'preferences' }
+McpTool class >> inputValidationEnabled [
+	^ InputValidationEnabled ifNil: [ false ]
+]
+
+{ #category : 'preferences' }
+McpTool class >> inputValidationEnabled: aBoolean [
+	InputValidationEnabled := aBoolean
+]
 
 { #category : 'instance creation' }
 McpTool class >> name: aName description: aDescription handler: aBlock [
@@ -61,11 +74,18 @@ McpTool >> description: anObject [
 	description := anObject
 ]
 
-{ #category : 'executing' }
+{ #category : 'execution' }
 McpTool >> executeWith: arguments [
 	"Execute this tool with the given arguments dictionary.
-	 Returns an McpToolResult."
+	 Returns an McpToolResult. When input validation is enabled on the class side,
+	 arguments are checked against inputSchema first and a structured error result
+	 is returned instead of calling the handler."
 
+	self class inputValidationEnabled ifTrue: [
+		| violations |
+		violations := inputSchema ifNil: [ #() ] ifNotNil: [ inputSchema validate: arguments ].
+		violations ifNotEmpty: [
+			^ McpToolResult errorText: 'Invalid arguments: ' , (violations joinUsing: String cr) ] ].
 	[ ^ handler value: arguments ]
 		on: Error
 		do: [ :ex | ^ McpToolResult errorText: ex messageText ]

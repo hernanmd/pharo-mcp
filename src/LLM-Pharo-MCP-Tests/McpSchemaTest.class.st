@@ -157,3 +157,37 @@ McpSchemaTest >> testStringWithDescription [
 	self assert: (dict at: 'type') equals: 'string'.
 	self assert: (dict at: 'description') equals: 'A name value'
 ]
+
+{ #category : 'tests' }
+McpSchemaTest >> testValidateAcceptsValidObject [
+	| schema args |
+	schema := McpSchema object: { ('name' -> McpSchema string) } required: #( 'name' ).
+	args := Dictionary new at: 'name' put: 'Zaphod'; yourself.
+	self assertEmpty: (schema validate: args)
+]
+
+{ #category : 'tests' }
+McpSchemaTest >> testValidateReportsEnumViolation [
+	| schema violations |
+	schema := McpSchema string.
+	schema enum: #( 'red' 'green' 'blue' ).
+	violations := schema validate: 'purple'.
+	self assert: (violations anySatisfy: [ :v | v includesSubstring: 'allowed enum values' ])
+]
+
+{ #category : 'tests' }
+McpSchemaTest >> testValidateReportsMissingRequired [
+	| schema violations |
+	schema := McpSchema object: { ('name' -> McpSchema string) } required: #( 'name' ).
+	violations := schema validate: Dictionary new.
+	self assert: violations size equals: 1.
+	self assert: (violations anySatisfy: [ :v | v includesSubstring: 'missing required property name' ])
+]
+
+{ #category : 'tests' }
+McpSchemaTest >> testValidateReportsWrongType [
+	| schema violations |
+	schema := McpSchema object: { ('count' -> McpSchema integer) } required: #( 'count' ).
+	violations := schema validate: (Dictionary new at: 'count' put: 'not-an-int'; yourself).
+	self assert: (violations anySatisfy: [ :v | v includesSubstring: 'must be an integer' ])
+]

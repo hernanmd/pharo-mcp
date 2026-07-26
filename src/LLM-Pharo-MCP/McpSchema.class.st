@@ -216,3 +216,55 @@ McpSchema >> type: anObject [
 
 	type := anObject
 ]
+
+{ #category : 'validation' }
+McpSchema >> validate: aValue [
+	"Answer an Array of human-readable violation strings for aValue against this schema.
+	 An empty array means aValue is valid. This is a pragmatic JSON-Schema subset validator:
+	 it covers type, required, enum and recursion into object properties and array items.
+	 It does NOT implement format/minimum/maximum/pattern constraints."
+
+	| violations |
+	violations := OrderedCollection new.
+	self validate: aValue into: violations path: ''.
+	^ violations asArray
+]
+
+{ #category : 'validation' }
+McpSchema >> validate: aValue into: violations path: path [
+	self validateTypeOf: aValue into: violations path: path.
+	(enum notNil and: [ (enum includes: aValue) not ]) ifTrue: [
+		violations add: path , ' is not one of the allowed enum values' ].
+	(type = 'object' and: [ aValue isKindOf: Dictionary ]) ifTrue: [
+		required ifNotNil: [
+			required do: [ :name |
+				(aValue includesKey: name) ifFalse: [
+					violations add: path , ' is missing required property ' , name asString ] ] ].
+		properties ifNotNil: [
+			properties keysAndValuesDo: [ :name :schema |
+				(aValue includesKey: name) ifTrue: [
+					schema validate: (aValue at: name) into: violations path: path , name asString ] ] ] ].
+	(type = 'array' and: [ aValue isKindOf: SequenceableCollection ]) ifTrue: [
+		items ifNotNil: [
+			aValue doWithIndex: [ :each :index |
+				items validate: each into: violations path: path , '[' , index asString , ']' ] ] ]
+]
+
+{ #category : 'validation' }
+McpSchema >> validateTypeOf: aValue into: violations path: path [
+	type ifNil: [ ^ self ].
+	type = 'object' ifTrue: [
+		(aValue isKindOf: Dictionary) ifFalse: [
+			violations add: path , ' must be an object' ]. ^ self ].
+	type = 'array' ifTrue: [
+		(aValue isKindOf: SequenceableCollection) ifFalse: [
+			violations add: path , ' must be an array' ]. ^ self ].
+	type = 'string' ifTrue: [
+		(aValue isString) ifFalse: [ violations add: path , ' must be a string' ]. ^ self ].
+	type = 'boolean' ifTrue: [
+		(aValue = true or: [ aValue = false ]) ifFalse: [ violations add: path , ' must be a boolean' ]. ^ self ].
+	type = 'integer' ifTrue: [
+		(aValue isInteger) ifFalse: [ violations add: path , ' must be an integer' ]. ^ self ].
+	type = 'number' ifTrue: [
+		(aValue isNumber) ifFalse: [ violations add: path , ' must be a number' ]. ^ self ]
+]

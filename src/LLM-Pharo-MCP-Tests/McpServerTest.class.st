@@ -481,6 +481,18 @@ McpServerTest >> testToolsCallMissingToolName [
 	self assert: (error at: 'code') equals: MCPConstants errorCodeInvalidParams
 ]
 
+{ #category : 'tests' }
+McpServerTest >> testToolsCallTruncatesLargeResultWhenMaxResultBytesSet [
+	| big response text |
+	server maxResultBytes: 500.
+	server addTool: (McpTool name: 'echo' description: 'echo' handler: [ :a | McpToolResult successText: (String new: 5000 withAll: $x) ]).
+	response := server
+			handleToolsCall: (McpJsonRpcRequest id: 1 method: 'tools/call' params: (Dictionary new at: 'name' put: 'echo'; at: 'arguments' put: Dictionary new; yourself)).
+	text := (response result at: 'content') first at: 'text'.
+	self assert: text size <= 600.
+	self assert: (text includesSubstring: 'truncated from 5000 bytes')
+]
+
 { #category : 'running' }
 McpServerTest >> testToolsCallUnknownTool [
 
@@ -544,6 +556,16 @@ McpServerTest >> testToolsList [
 	self assert: (result at: 'tools') size equals: 2
 ]
 
+{ #category : 'tests' }
+McpServerTest >> testToolsListCacheReturnsSameInstanceOnRepeat [
+	| firstArray secondArray |
+	server addTool: (McpTool name: 'x' description: 'x' handler: [ :a | McpToolResult successText: 'x' ]).
+	firstArray := server toolsListArray.
+	secondArray := server toolsListArray.
+	self assert: firstArray == secondArray.
+	self assert: firstArray size equals: 1
+]
+
 { #category : 'running' }
 McpServerTest >> testToolsListContent [
 
@@ -570,6 +592,21 @@ McpServerTest >> testToolsListEmpty [
 	response := self sendRequest: 'tools/list' id: 3.
 	result := response at: 'result'.
 	self assert: (result at: 'tools') isEmpty
+]
+
+{ #category : 'tests' }
+McpServerTest >> testToolsListIsCachedAndInvalidatedOnAdd [
+	| firstArray secondArray tool response |
+	tool := McpTool name: 'cached' description: 'cache probe' handler: [ :a | McpToolResult successText: 'ok' ].
+	response := server handleToolsList: (McpJsonRpcRequest id: 1 method: 'tools/list' params: Dictionary new).
+	self assert: (response result at: 'tools') isEmpty.
+	firstArray := server toolsListArray.
+	server addTool: tool.
+	self deny: server toolsListCacheValid.
+	secondArray := server toolsListArray.
+	self assert: secondArray size equals: 1.
+	self deny: firstArray == secondArray.
+	self assert: server toolsListCacheValid
 ]
 
 { #category : 'running' }

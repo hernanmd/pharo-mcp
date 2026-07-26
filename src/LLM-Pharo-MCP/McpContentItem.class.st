@@ -121,6 +121,21 @@ McpContentItem >> text: anObject [
 	text := anObject
 ]
 
+{ #category : 'truncating' }
+McpContentItem >> truncateTextTo: maxBytes [
+	"Return a copy of this content item with its text truncated to maxBytes.
+	 Only text content is truncated; image/resource content is returned unchanged.
+	 A trailing marker records the original size so the caller knows data was cut."
+
+	| truncated |
+	self isText ifFalse: [ ^ self ].
+	text ifNil: [ ^ self ].
+	text size <= maxBytes ifTrue: [ ^ self ].
+	truncated := text copyFrom: 1 to: maxBytes.
+	^ self class
+		  text: truncated , String cr , '...(truncated from ' , text size asString , ' bytes; refine the query to narrow the result)'
+]
+
 { #category : 'accessing' }
 McpContentItem >> type [
 

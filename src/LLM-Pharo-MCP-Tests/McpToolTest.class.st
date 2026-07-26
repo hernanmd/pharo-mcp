@@ -97,3 +97,36 @@ McpToolTest >> testExecuteReturnsResult [
 	self deny: result isError.
 	self assert: result content first text equals: 'Hello, World'
 ]
+
+{ #category : 'tests' }
+McpToolTest >> testExecuteWithSkipsValidationWhenDisabled [
+	| previous tool result |
+	previous := McpTool inputValidationEnabled.
+	[ self deny: McpTool inputValidationEnabled.
+	tool := McpTool
+		name: 'greet'
+		description: 'greet'
+		inputSchema: (McpSchema object: { ('who' -> McpSchema string) } required: #( 'who' ))
+		handler: [ :args | McpToolResult successText: 'hi ' , (args at: 'who' ifAbsent: [ 'nobody' ]) ].
+	result := tool executeWith: Dictionary new.
+	self deny: result isError.
+	self assert: (result content first text includesSubstring: 'hi nobody') ]
+		ensure: [ McpTool inputValidationEnabled: previous ]
+]
+
+{ #category : 'tests' }
+McpToolTest >> testExecuteWithValidatesArgumentsWhenEnabled [
+	| previous tool result |
+	previous := McpTool inputValidationEnabled.
+	[ McpTool inputValidationEnabled: true.
+	tool := McpTool
+		name: 'greet'
+		description: 'greet'
+		inputSchema: (McpSchema object: { ('who' -> McpSchema string) } required: #( 'who' ))
+		handler: [ :args | McpToolResult successText: 'hi ' , (args at: 'who') ].
+	result := tool executeWith: Dictionary new.
+	self assert: result isError.
+	self assert: (result content first text includesSubstring: 'Invalid arguments').
+	self assert: (result content first text includesSubstring: 'missing required property who') ]
+		ensure: [ McpTool inputValidationEnabled: previous ]
+]

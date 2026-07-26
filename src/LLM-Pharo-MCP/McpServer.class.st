@@ -14,7 +14,12 @@ Class {
 		'resourceTemplates',
 		'prompts',
 		'transport',
-		'initialized'
+		'initialized',
+		'maxResultBytes',
+		'toolsListCache',
+		'toolsListCacheValid',
+		'resourcesListCache',
+		'resourcesListCacheValid'
 	],
 	#category : 'LLM-Pharo-MCP-Server',
 	#package : 'LLM-Pharo-MCP',
@@ -46,22 +51,20 @@ McpServer >> addPrompt: aMcpPrompt [
 
 { #category : 'ressources' }
 McpServer >> addResource: aMcpResource [
-
-	resources at: aMcpResource uri put: aMcpResource
+	resources at: aMcpResource uri put: aMcpResource.
+	self invalidateResourcesCache
 ]
 
 { #category : 'ressources' }
 McpServer >> addResourceTemplate: aMcpResourceTemplate [
-
-	resourceTemplates
-		at: aMcpResourceTemplate uriTemplate
-		put: aMcpResourceTemplate
+	resourceTemplates at: aMcpResourceTemplate uriTemplate put: aMcpResourceTemplate.
+	self invalidateResourcesCache
 ]
 
 { #category : 'tools' }
 McpServer >> addTool: aMcpTool [
-
-	tools at: aMcpTool name put: aMcpTool
+	tools at: aMcpTool name put: aMcpTool.
+	self invalidateToolsCache
 ]
 
 { #category : 'initialization' }
@@ -206,11 +209,9 @@ McpServer >> handleRequest: aRequest [
 
 { #category : 'handler' }
 McpServer >> handleResourcesList: aRequest [
-
-	| result resourceList |
-	resourceList := resources values collect: [ :each | each asDictionary deepCopy ].
+	| result |
 	result := OrderedDictionary new.
-	result at: 'resources' put: resourceList asArray.
+	result at: 'resources' put: self resourcesListArray.
 	^ McpJsonRpcResponse id: aRequest id result: result
 ]
 
@@ -256,53 +257,39 @@ McpServer >> handleResourcesRead: aRequest [
 
 { #category : 'handler' }
 McpServer >> handleResourcesTemplatesList: aRequest [
-
-	| result templateList |
-	templateList := resourceTemplates values collect: [ :each | each asDictionary deepCopy ].
+	| result |
 	result := OrderedDictionary new.
-	result at: 'resourceTemplates' put: templateList asArray.
+	result at: 'resourceTemplates' put: self resourceTemplatesArray.
 	^ McpJsonRpcResponse id: aRequest id result: result
 ]
 
 { #category : 'handler' }
 McpServer >> handleToolsCall: aRequest [
-
 	| params toolName arguments tool toolResult |
 	params := aRequest params.
 	params ifNil: [
-		^ McpJsonRpcResponse
-			  id: aRequest id
-			  error: (McpJsonRpcError invalidParams: 'Missing params') ].
+		^ McpJsonRpcResponse id: aRequest id error: (McpJsonRpcError invalidParams: 'Missing params') ].
 	toolName := params at: 'name' ifAbsent: [
-		            ^ McpJsonRpcResponse
-			              id: aRequest id
-			              error:
-			              (McpJsonRpcError invalidParams:
-				               'Missing tool name') ].
+		^ McpJsonRpcResponse id: aRequest id error: (McpJsonRpcError invalidParams: 'Missing tool name') ].
 	arguments := params at: 'arguments' ifAbsent: [ Dictionary new ].
 	tool := self toolNamed: toolName.
 	tool ifNil: [
-		^ McpJsonRpcResponse
-			  id: aRequest id
-			  error:
-			  (McpJsonRpcError invalidParams: 'Unknown tool: ' , toolName) ].
+		^ McpJsonRpcResponse id: aRequest id error: (McpJsonRpcError invalidParams: 'Unknown tool: ' , toolName) ].
 	toolResult := tool executeWith: arguments.
+	maxResultBytes ifNotNil: [ toolResult := toolResult truncatedTo: maxResultBytes ].
 	^ McpJsonRpcResponse id: aRequest id result: toolResult asDictionary
 ]
 
 { #category : 'handler' }
 McpServer >> handleToolsList: aRequest [
-
-	| result toolList |
-	toolList := tools values collect: [ :each | each asDictionary deepCopy ].
+	| result |
 	result := OrderedDictionary new.
-	result at: 'tools' put: toolList asArray.
+	result at: 'tools' put: self toolsListArray.
 	^ McpJsonRpcResponse id: aRequest id result: result
 ]
 
 { #category : 'initialization' }
 McpServer >> initialize [
-
 	super initialize.
 	name := MCPConstants mcpServerName.
 	version := MCPConstants mcpServerVersion.
@@ -311,13 +298,43 @@ McpServer >> initialize [
 	resources := OrderedDictionary new.
 	resourceTemplates := OrderedDictionary new.
 	prompts := OrderedDictionary new.
-	initialized := false
+	initialized := false.
+	maxResultBytes := nil.
+	toolsListCache := nil.
+	toolsListCacheValid := false.
+	resourcesListCache := nil.
+	resourcesListCacheValid := false
+]
+
+{ #category : 'caching' }
+McpServer >> invalidateResourcesCache [
+	resourcesListCache := nil.
+	resourcesListCacheValid := false
+]
+
+{ #category : 'caching' }
+McpServer >> invalidateToolsCache [
+	toolsListCache := nil.
+	toolsListCacheValid := false
 ]
 
 { #category : 'initialization' }
 McpServer >> isInitialized [
 
 	^ initialized
+]
+
+{ #category : 'configuration' }
+McpServer >> maxResultBytes [
+	^ maxResultBytes
+]
+
+{ #category : 'configuration' }
+McpServer >> maxResultBytes: anInteger [
+	"Set the maximum size in bytes of a tool result text payload. nil means no limit.
+	 Results larger than this are truncated with a trailing marker so the LLM knows data was cut.
+	 This bounds token consumption for tools such as method-sender or class-reference lookups."
+	maxResultBytes := anInteger
 ]
 
 { #category : 'initialization' }
@@ -352,14 +369,14 @@ McpServer >> removePrompt: aName [
 
 { #category : 'ressources' }
 McpServer >> removeResource: aUri [
-
-	resources removeKey: aUri ifAbsent: [  ]
+	resources removeKey: aUri ifAbsent: [  ].
+	self invalidateResourcesCache
 ]
 
 { #category : 'tools' }
 McpServer >> removeTool: aName [
-
-	tools removeKey: aName ifAbsent: [  ]
+	tools removeKey: aName ifAbsent: [  ].
+	self invalidateToolsCache
 ]
 
 { #category : 'ressources' }
@@ -374,10 +391,26 @@ McpServer >> resourceTemplates [
 	^ resourceTemplates
 ]
 
+{ #category : 'caching' }
+McpServer >> resourceTemplatesArray [
+	^ (resourceTemplates values collect: [ :each | each asDictionary deepCopy ]) asArray
+]
+
 { #category : 'ressources' }
 McpServer >> resources [
 
 	^ resources
+]
+
+{ #category : 'caching' }
+McpServer >> resourcesListArray [
+	"Answer the array form of every advertised resource, rebuilding it only when
+	 the resource set changed. Resource templates are listed separately."
+
+	resourcesListCacheValid ifFalse: [
+		resourcesListCache := (resources values collect: [ :each | each asDictionary deepCopy ]) asArray.
+		resourcesListCacheValid := true ].
+	^ resourcesListCache
 ]
 
 { #category : 'handler' }
@@ -412,6 +445,22 @@ McpServer >> toolNamed: aName [
 McpServer >> tools [
 
 	^ tools
+]
+
+{ #category : 'caching' }
+McpServer >> toolsListArray [
+	"Answer the array form of every advertised tool, rebuilding it only when the
+	 tool set changed. Avoids a deep-copy + asDictionary on every tools/list call."
+
+	toolsListCacheValid ifFalse: [
+		toolsListCache := (tools values collect: [ :each | each asDictionary deepCopy ]) asArray.
+		toolsListCacheValid := true ].
+	^ toolsListCache
+]
+
+{ #category : 'caching' }
+McpServer >> toolsListCacheValid [
+	^ toolsListCacheValid
 ]
 
 { #category : 'initialization' }

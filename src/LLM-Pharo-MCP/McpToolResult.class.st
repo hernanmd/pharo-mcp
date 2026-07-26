@@ -87,3 +87,17 @@ McpToolResult >> isError: anObject [
 
 	isError := anObject
 ]
+
+{ #category : 'truncating' }
+McpToolResult >> truncatedTo: maxBytes [
+	"Return a copy of this result whose text content items are truncated to maxBytes.
+	 Non-text content (images, resources) is left untouched. nil maxBytes returns self.
+	 This bounds the token cost of tool results sent back to the LLM."
+
+	| truncatedContent |
+	maxBytes ifNil: [ ^ self ].
+	truncatedContent := content collect: [ :each | each truncateTextTo: maxBytes ].
+	^ self class new
+		  content: truncatedContent;
+		  isError: isError; yourself
+]
