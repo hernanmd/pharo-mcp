@@ -58,6 +58,21 @@ McpJsonRpcResponseTest >> testErrorAsDictionary [
 ]
 
 { #category : 'tests' }
+McpJsonRpcResponseTest >> testErrorAsDictionaryWithNilId [
+	"An error response for an unidentifiable request has a nil id. Per the MCP spec the 'id' key MUST be omitted (not serialized as null) so clients that reject id:null accept the response."
+	| resp dict error |
+	error := McpJsonRpcError code: -32700 message: 'Parse error'.
+	resp := McpJsonRpcResponse id: nil error: error.
+	dict := resp asDictionary.
+	self assert: (dict at: 'jsonrpc') equals: '2.0'.
+	self deny: (dict includesKey: 'id') description: 'nil id must be omitted, not serialized as null'.
+	self assert: (dict includesKey: 'error').
+	self assert: ((dict at: 'error') at: 'code') equals: -32700.
+	self assert: ((dict at: 'error') at: 'message') equals: 'Parse error'.
+	self deny: (dict includesKey: 'result')
+]
+
+{ #category : 'tests' }
 McpJsonRpcResponseTest >> testSuccessAsDictionary [
 
 	| resp dict result |

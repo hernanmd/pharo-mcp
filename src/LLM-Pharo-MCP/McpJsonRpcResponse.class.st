@@ -35,11 +35,10 @@ McpJsonRpcResponse class >> id: anId result: aResult [
 
 { #category : 'initialization' }
 McpJsonRpcResponse >> asDictionary [
-
 	| dict |
 	dict := OrderedDictionary new.
 	dict at: 'jsonrpc' put: self jsonrpc.
-	dict at: 'id' put: id.
+	id ifNotNil: [ dict at: 'id' put: id ].
 	self isError
 		ifTrue: [ dict at: 'error' put: error asDictionary ]
 		ifFalse: [ dict at: 'result' put: (result ifNil: [ Dictionary new ]) ].
